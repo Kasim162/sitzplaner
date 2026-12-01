@@ -116,6 +116,8 @@
   .seat .clr:hover{color:var(--danger);background:transparent}
   .seat .note{position:absolute;right:1.2mm;bottom:1mm;min-width:8mm;height:5.6mm;padding:0 .6mm;border:0.6pt solid #b8bec8;border-radius:1mm;font-size:11pt;line-height:5.4mm;font-weight:600;color:#1f2a3a;background:#fff;text-align:center}
   .flaeche.edit .seat .note{display:none}
+  .seat.besetzt{padding-bottom:7mm}
+  .flaeche.edit .seat.besetzt,body.druck .seat.besetzt:not(.mn){padding-bottom:1mm}
   .notenwahl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0 8px}
   .notenwahl button{padding:6px 0;font-weight:600}
   .notenwahl .weg{grid-column:span 2;font-weight:400}
@@ -287,6 +289,7 @@
     .sheetsizer .sheet{position:static}
     .sheet{transform:none !important;box-shadow:none;margin:0 auto;padding-top:0}
     .seat .clr,.seat .note:empty{display:none !important}
+    .seat.besetzt:not(.mn){padding-bottom:1mm}
     .seat,.seat.sel,.seat:hover{background:#fff !important}
     .flaeche.edit{outline:none;background:none}
     .tsel{outline:none}
@@ -850,7 +853,7 @@ function htmlSitz(k,p,platz,stil,ziehbar=true){
   const sid = p.sitze[platz];
   const name = sid ? anzeigeName(k,p,sid) : "";
   const istSel = sel && sel.typ==="platz" && sel.id===platz;
-  return `<div class="seat ${sid?"":"frei"} ${istSel?"sel":""}" data-seat="${platz}" ${sid&&ziehbar?`data-drag="platz:${platz}"`:""} style="${stil}">
+  return `<div class="seat ${sid?"besetzt":"frei"} ${sid&&(p.noten||{})[sid]?"mn":""} ${istSel?"sel":""}" data-seat="${platz}" ${sid&&ziehbar?`data-drag="platz:${platz}"`:""} style="${stil}">
     ${sid?`<span class="nm">${esc(name)}</span><span class="note" title="Note – Platz antippen zum Eintragen">${esc(((p.noten||{})[sid]||"").replace("-","−"))}</span><button class="clr" data-a="platz-leeren" data-id="${platz}" title="Platz leeren">✕</button>`:""}</div>`;
 }
 function htmlBlattFrei(k,p){
@@ -1007,15 +1010,18 @@ function passeNamenAn(root){
   root.querySelectorAll(".seat .nm").forEach(el=>{
     const box = el.parentElement; let s = 16;
     el.style.fontSize = s+"pt";
-    while(s>7 && (el.scrollWidth > box.clientWidth-6 || el.offsetHeight > box.clientHeight-4)){
+    const cs = getComputedStyle(box);
+    const bw = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const bh = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    while(s>7 && (el.scrollWidth > bw + 1 || el.offsetHeight > bh)){
       s -= 0.5; el.style.fontSize = s+"pt";
     }
   });
 }
 window.addEventListener("resize", ()=>{ if(view.name==="plan") nachPlanRender(); });
 window.addEventListener("orientationchange", ()=>setTimeout(()=>{ if(view.name==="plan") nachPlanRender(); }, 300));
-window.addEventListener("beforeprint", ()=>{ const sh=$("#sheet"); if(sh){ sh.style.transform="none"; passeNamenAn(sh); } });
-window.addEventListener("afterprint", ()=>{ if(view.name==="plan") nachPlanRender(); });
+window.addEventListener("beforeprint", ()=>{ document.body.classList.add("druck"); const sh=$("#sheet"); if(sh){ sh.style.transform="none"; passeNamenAn(sh); } });
+window.addEventListener("afterprint", ()=>{ document.body.classList.remove("druck"); if(view.name==="plan") nachPlanRender(); });
 
 /* ---------- Sitzplan-Aktionen ---------- */
 function aktPlan(){ const k=K(view.klasseId); return [k, P(k,view.planId)]; }
