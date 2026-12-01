@@ -114,6 +114,11 @@
   .seat .clr{position:absolute;top:1px;right:2px;border:0;background:transparent;font-size:12px;line-height:1;padding:2px 4px;color:#999;display:none}
   .seat:hover .clr{display:block}
   .seat .clr:hover{color:var(--danger);background:transparent}
+  .seat .note{position:absolute;right:1.2mm;bottom:1mm;min-width:8mm;height:5.6mm;padding:0 .6mm;border:0.6pt solid #b8bec8;border-radius:1mm;font-size:11pt;line-height:5.4mm;font-weight:600;color:#1f2a3a;background:#fff;text-align:center}
+  .flaeche.edit .seat .note{display:none}
+  .notenwahl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0 8px}
+  .notenwahl button{padding:6px 0;font-weight:600}
+  .notenwahl .weg{grid-column:span 2;font-weight:400}
   .pult{border:2.25pt solid #000;width:55mm;height:10mm;margin:5mm auto 0;display:flex;align-items:center;justify-content:center;font-size:14pt;font-weight:700;letter-spacing:.1em}
   .pult.oben{margin:0 auto 5mm}
 
@@ -281,7 +286,7 @@
     .sheetsizer{width:auto !important;height:auto !important}
     .sheetsizer .sheet{position:static}
     .sheet{transform:none !important;box-shadow:none;margin:0 auto;padding-top:0}
-    .seat .clr{display:none !important}
+    .seat .clr,.seat .note{display:none !important}
     .seat,.seat.sel,.seat:hover{background:#fff !important}
     .flaeche.edit{outline:none;background:none}
     .tsel{outline:none}
@@ -467,6 +472,7 @@ function aktuellesSchuljahr(){
 
 /* ---------- Daten ---------- */
 function leer(){ return {version:1, gespeichert:null, klassen:[]}; }
+const NOTEN = ["1+","1","1-","2+","2","2-","3+","3","3-","4+","4","4-","5+","5","5-","6"];
 function pruefe(d){
   if(!d || !Array.isArray(d.klassen)) throw new Error("Das ist keine Sitzplaner-Datei.");
   for(const k of d.klassen){
@@ -481,6 +487,8 @@ function pruefe(d){
         p.pult ||= pultStart(); p.pultOben = false;
       }
       p.anzeige ||= "voll"; p.pultOben = !!p.pultOben; p.raum ??= ""; p.titel ||= planArt(p);
+      p.noten = (p.noten && typeof p.noten==="object") ? p.noten : {};
+      for(const [sid,nt] of Object.entries(p.noten)) if(!ids.has(sid) || !NOTEN.includes(nt)) delete p.noten[sid];
       const plaetze = new Set(planPlaetze(p));
       for(const [seat,sid] of Object.entries(p.sitze)) if(!ids.has(sid) || !plaetze.has(seat)) delete p.sitze[seat];
     }
@@ -843,7 +851,7 @@ function htmlSitz(k,p,platz,stil,ziehbar=true){
   const name = sid ? anzeigeName(k,p,sid) : "";
   const istSel = sel && sel.typ==="platz" && sel.id===platz;
   return `<div class="seat ${sid?"":"frei"} ${istSel?"sel":""}" data-seat="${platz}" ${sid&&ziehbar?`data-drag="platz:${platz}"`:""} style="${stil}">
-    ${sid?`<span class="nm">${esc(name)}</span><button class="clr" data-a="platz-leeren" data-id="${platz}" title="Platz leeren">✕</button>`:""}</div>`;
+    ${sid?`<span class="nm">${esc(name)}</span><span class="note" title="Note – Platz antippen zum Eintragen">${esc(((p.noten||{})[sid]||"").replace("-","−"))}</span><button class="clr" data-a="platz-leeren" data-id="${platz}" title="Platz leeren">✕</button>`:""}</div>`;
 }
 function htmlBlattFrei(k,p){
   const edit = freiModus==="anordnen";
@@ -928,6 +936,7 @@ function htmlPlan(k,p){
           const s = sid && k.schueler.find(x=>x.id===sid); if(!s) return "";
           return `<div class="platzwahl">
           <b>${esc(s.name)}</b>
+          <div class="notenwahl">${NOTEN.map(n=>`<button class="${(p.noten||{})[s.id]===n?"an":""}" data-a="note" data-id="${s.id}" data-n="${n}">${n.replace("-","−")}</button>`).join("")}<button class="weg flach" data-a="note" data-id="${s.id}" data-n="">Note löschen</button></div>
           <div class="row">${sel.typ==="platz"?`<button data-a="platz-leeren" data-id="${sel.id}">Platz leeren</button>`:""}
             <button data-a="schueler-umbenennen" data-id="${s.id}">✎ Umbenennen</button>
             <button class="danger" data-a="schueler-entfernen" data-id="${s.id}">Aus Klasse löschen</button>
@@ -1263,7 +1272,7 @@ document.addEventListener("click", e=>{
           sel = null;
           aendern(()=>{
             k.schueler = k.schueler.filter(x=>x.id!==id);
-            k.plaene.forEach(p=>{ for(const [pl,sid] of Object.entries(p.sitze)) if(sid===id){ delete p.sitze[pl]; p.geaendert=jetzt(); } });
+            k.plaene.forEach(p=>{ if(p.noten) delete p.noten[id]; for(const [pl,sid] of Object.entries(p.sitze)) if(sid===id){ delete p.sitze[pl]; p.geaendert=jetzt(); } });
           });
         } break; }
       case "plan-oeffnen": zeige({name:"plan", klasseId:k.id, planId:id}); break;
@@ -1301,6 +1310,9 @@ document.addEventListener("click", e=>{
       case "tisch-schieben": { const d = {l:[-2.5,0], r:[2.5,0], o:[0,-2.5], u:[0,2.5]}[id]; if(d) verschiebeAuswahl(...d); break; }
       case "mehrfach": mehrfach = !mehrfach; renderMain(); break;
       case "auswahl-weg": sel = null; renderMain(); break;
+      case "note": {
+        const [,p] = aktPlan(); const nt = t.dataset.n; sel = null;
+        aendern(()=>{ p.noten ||= {}; if(nt) p.noten[id] = nt; else delete p.noten[id]; p.geaendert = jetzt(); }); break; }
       case "menu": document.body.classList.add("menu-offen"); break;
       case "menu-zu": document.body.classList.remove("menu-offen"); break;
       case "sicherung-teilen": sicherungTeilen(); break;
